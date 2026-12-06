@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Habit Tracker</title>
+<meta name="theme-color" content="#176B52">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Habits">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+:root { color-scheme: light; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { margin: 0; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: one centered column. Date and today's progress on top, one list panel of habits (each with a 7-day strip), add form last. */
+:root {
+  --bg: #EDF1EF;
+  --surface: #FFFFFF;
+  --fg: #13201B;
+  --muted: #5A6A63;
+  --line: #D3DCD8;
+  --accent: #176B52;
+  --accent-fg: #FFFFFF;
+  --accent-soft: #D6ECE2;
+  --warn: #A33A2B;
+  --font-display: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1512;
+    --surface: #16201B;
+    --fg: #E7F0EB;
+    --muted: #93A59C;
+    --line: #2A3830;
+    --accent: #4CC49A;
+    --accent-fg: #06231A;
+    --accent-soft: #1D3A2F;
+    --warn: #F08A78;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1512;
+  --surface: #16201B;
+  --fg: #E7F0EB;
+  --muted: #93A59C;
+  --line: #2A3830;
+  --accent: #4CC49A;
+  --accent-fg: #06231A;
+  --accent-soft: #1D3A2F;
+  --warn: #F08A78;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.5 var(--font-body);
+  padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 640px; margin: 0 auto; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:disabled, input:disabled { cursor: not-allowed; opacity: .55; }
+
+.top { display: grid; gap: 14px; margin-bottom: 20px; }
+.eyebrow { margin: 0; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+h1 { margin: 0; font: 700 clamp(26px, 6vw, 34px)/1.15 var(--font-display); text-wrap: balance; }
+.summary { margin: 0; display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 14px; }
+.summary b { color: var(--fg); font-weight: 600; }
+.bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+
+.note { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--fg); font-size: 14px; }
+.note.bad { color: var(--warn); }
+
+.panel { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.habit { padding: 14px 16px 10px; display: grid; gap: 10px; }
+.habit + .habit { border-top: 1px solid var(--line); }
+.head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.check {
+  flex: none; width: 44px; height: 44px; border-radius: 50%;
+  border: 2px solid var(--line); background: transparent; color: var(--accent-fg);
+  display: grid; place-items: center; cursor: pointer; padding: 0;
+}
+.check svg { width: 22px; height: 22px; opacity: 0; }
+.check[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+.check[aria-pressed="true"] svg { opacity: 1; }
+.check:not([aria-pressed="true"]):hover:not(:disabled) { border-color: var(--accent); }
+.title { flex: 1; min-width: 0; }
+.name { font-weight: 600; overflow-wrap: anywhere; }
+.meta { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.rm { flex: none; background: none; border: 0; padding: 10px 8px; color: var(--muted); font-size: 13px; cursor: pointer; border-radius: 6px; }
+.rm:hover:not(:disabled) { color: var(--fg); }
+.rm.confirm { color: var(--warn); font-weight: 600; }
+
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.day {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  background: none; border: 0; padding: 4px 0; cursor: pointer; border-radius: 8px;
+  color: var(--muted); font-size: 11px; letter-spacing: .06em; text-transform: uppercase;
+}
+.day.today { color: var(--fg); font-weight: 600; }
+.dot { width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line); }
+.day[aria-pressed="true"] .dot { background: var(--accent); border-color: var(--accent); }
+.day:not([aria-pressed="true"]):hover:not(:disabled) .dot { border-color: var(--accent); }
+
+.empty { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px 16px; display: grid; gap: 12px; }
+.empty p { margin: 0; }
+.empty .hint { color: var(--muted); font-size: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; cursor: pointer; }
+.chip:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+
+.add { display: flex; gap: 8px; margin-top: 20px; }
+.add input {
+  flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 11px 12px;
+  border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+}
+.add input::placeholder { color: var(--muted); }
+.add button {
+  flex: none; padding: 0 18px; border-radius: 8px; border: 0; cursor: pointer;
+  background: var(--accent); color: var(--accent-fg); font-weight: 600;
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.foot { margin: 16px 0 0; color: var(--muted); font-size: 13px; }
+.loading { color: var(--muted); padding: 24px 0; text-align: center; margin: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .check, .dot, .chip, .bar i { transition: background-color .15s, border-color .15s, width .25s; }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <p class="eyebrow">Habit Tracker</p>
+    <h1 id="date">Today</h1>
+    <p class="summary"><span id="sumText">Loading</span><span id="sumStreak"></span></p>
+    <div class="bar" role="progressbar" aria-label="Habits done today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bar"><i id="barFill"></i></div>
+  </header>
+
+  <p class="note" id="note" role="status" hidden></p>
+
+  <p class="loading" id="loading">Loading your habits…</p>
+
+  <section class="empty" id="empty" hidden>
+    <p><b>No habits yet.</b></p>
+    <p class="hint">Pick one to start, or write your own below.</p>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <ul class="panel" id="list" hidden></ul>
+
+  <form class="add" id="addForm" autocomplete="off">
+    <label class="sr" for="newHabit">New habit</label>
+    <input id="newHabit" type="text" maxlength="60" placeholder="New habit, e.g. Meditate 10 minutes" disabled>
+    <button type="submit" id="addBtn" disabled>Add</button>
+  </form>
+
+  <p class="foot" id="foot"></p>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  var KEY = 'habit-tracker-v1';
+  var MAX_HABITS = 30;
+  var STARTERS = ['Drink water', 'Walk 20 minutes', 'Read 10 pages', 'Stretch'];
+  var CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+  var state = { habits: [], log: {} };
+  var mode = 'local';
+  var docRef = null;
+  var loaded = false;
+  var ready = false;
+  var saving = false;
+  var dirty = false;
+  var slowTimer = null;
+  var pendingRemove = null;
+  var removeTimer = null;
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function today() { var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); }
+  function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+  function dayNum(d) { return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; }
+  function newId() { return 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+  function setNote(msg, bad) {
+    var n = $('note');
+    n.textContent = msg;
+    n.className = 'note' + (bad ? ' bad' : '');
+    n.hidden = false;
+  }
+  function hideNote() { $('note').hidden = true; }
+
+  /* ---------- data in and out ---------- */
+  function loadData(data) {
+    var habits = [];
+    var log = {};
+    if (data && Array.isArray(data.habits)) {
+      data.habits.forEach(function (h) {
+        if (h && typeof h.id === 'string' && typeof h.name === 'string') {
+          habits.push({ id: h.id, name: h.name.slice(0, 60) });
+        }
+      });
+    }
+    habits.forEach(function (h) {
+      var days = {};
+      var arr = data && data.log && data.log[h.id];
+      if (Array.isArray(arr)) arr.forEach(function (n) { if (typeof n === 'number') days[n] = true; });
+      log[h.id] = days;
+    });
+    state.habits = habits;
+    state.log = log;
+  }
+  function serialize() {
+    var log = {};
+    state.habits.forEach(function (h) {
+      log[h.id] = Object.keys(state.log[h.id] || {}).map(Number).sort(function (a, b) { return a - b; });
+    });
+    return { habits: state.habits.map(function (h) { return { id: h.id, name: h.name }; }), log: log };
+  }
+  function persistNow() {
+    var data = serialize();
+    if (mode === 'cloud') return docRef.set(data);
+    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
+    return Promise.resolve();
+  }
+  function flush() {
+    if (saving) return;
+    saving = true;
+    (function next() {
+      if (!dirty) { saving = false; return; }
+      dirty = false;
+      persistNow().then(next, function () {
+        dirty = false;
+        saving = false;
+        setNote('Could not save your last change. It stays on this page until saving works again.', true);
+      });
+    })();
+  }
+  function save() { dirty = true; flush(); }
+
+  /* ---------- streaks ---------- */
+  function streaks(id) {
+    var days = state.log[id] || {};
+    var keys = Object.keys(days).map(Number).sort(function (a, b) { return a - b; });
+    var best = 0, run = 0, prev = null;
+    keys.forEach(function (k) {
+      run = (prev !== null && k - prev === 1) ? run + 1 : 1;
+      if (run > best) best = run;
+      prev = k;
+    });
+    var t = dayNum(today());
+    var c = days[t] ? t : t - 1;
+    var cur = 0;
+    while (days[c]) { cur++; c--; }
+    return { cur: cur, best: best };
+  }
+
+  /* ---------- actions ---------- */
+  function toggle(id, n) {
+    if (!ready) return;
+    var days = state.log[id] || (state.log[id] = {});
+    if (days[n]) delete days[n]; else days[n] = true;
+    save();
+    render();
+  }
+  function addHabit(raw) {
+    var name = String(raw).replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!ready || !name) return false;
+    if (state.habits.length >= MAX_HABITS) {
+      setNote('You can track up to ' + MAX_HABITS + ' habits. Remove one to add another.', true);
+      return false;
+    }
+    var id = newId();
+    state.habits.push({ id: id, name: name });
+    state.log[id] = {};
+    save();
+    render();
+    return true;
+  }
+  function removeHabit(id) {
+    if (!ready) return;
+    if (pendingRemove !== id) {
+      pendingRemove = id;
+      clearTimeout(removeTimer);
+      removeTimer = setTimeout(function () { pendingRemove = null; render(); }, 3500);
+      render();
+      return;
+    }
+    clearTimeout(removeTimer);
+    pendingRemove = null;
+    state.habits = state.habits.filter(function (h) { return h.id !== id; });
+    delete state.log[id];
+    save();
+    render();
+  }
+
+  /* ---------- rendering ---------- */
+  function render() {
+    var t = today();
+    var tn = dayNum(t);
+    $('date').textContent = t.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+
+    var total = state.habits.length;
+    var done = state.habits.filter(function (h) { return state.log[h.id] && state.log[h.id][tn]; }).length;
+    var sum = 'Loading';
+    if (loaded) {
+      sum = total === 0 ? 'Nothing to track yet'
+        : done === total ? 'All done for today'
+        : done + ' of ' + total + ' done today';
+    }
+    $('sumText').textContent = sum;
+    var pct = total ? Math.round(done / total * 100) : 0;
+    $('barFill').style.width = pct + '%';
+    $('bar').setAttribute('aria-valuenow', String(pct));
+
+    var longest = 0;
+    state.habits.forEach(function (h) { var s = streaks(h.id); if (s.cur > longest) longest = s.cur; });
+    $('sumStreak').textContent = longest > 1 ? 'Longest streak ' + longest + ' days' : '';
+
+    $('loading').hidden = loaded;
+    $('empty').hidden = !(loaded && total === 0);
+    $('list').hidden = !(loaded && total > 0);
+    $('newHabit').disabled = !ready;
+    $('addBtn').disabled = !ready;
+
+    var chips = $('chips');
+    if (!chips.childNodes.length) {
+      STARTERS.forEach(function (s) {
+        var b = el('button', 'chip', s);
+        b.type = 'button';
+        b.addEventListener('click', function () { addHabit(s); });
+        chips.appendChild(b);
+      });
+    }
+    Array.prototype.forEach.call(chips.childNodes, function (b) { b.disabled = !ready; });
+
+    var list = $('list');
+    list.textContent = '';
+    state.habits.forEach(function (h) {
+      var days = state.log[h.id] || {};
+      var s = streaks(h.id);
+      var li = el('li', 'habit');
+
+      var head = el('div', 'head');
+      var chk = el('button', 'check');
+      chk.type = 'button';
+      chk.innerHTML = CHECK;
+      chk.setAttribute('aria-pressed', days[tn] ? 'true' : 'false');
+      chk.setAttribute('aria-label', 'Done today: ' + h.name);
+      chk.disabled = !ready;
+      chk.addEventListener('click', function () { toggle(h.id, tn); });
+
+      var title = el('div', 'title');
+      title.appendChild(el('div', 'name', h.name));
+      var meta = s.cur > 0
+        ? s.cur + '-day streak' + (s.best > s.cur ? ' · best ' + s.best : '')
+        : (s.best > 0 ? 'Best streak ' + s.best + (s.best === 1 ? ' day' : ' days') : 'No streak yet');
+      title.appendChild(el('div', 'meta', meta));
+
+      var rm = el('button', 'rm' + (pendingRemove === h.id ? ' confirm' : ''), pendingRemove === h.id ? 'Remove?' : 'Remove');
+      rm.type = 'button';
+      rm.setAttribute('aria-label', (pendingRemove === h.id ? 'Confirm remove ' : 'Remove ') + h.name);
+      rm.disabled = !ready;
+      rm.addEventListener('click', function () { removeHabit(h.id); });
+
+      head.appendChild(chk);
+      head.appendChild(title);
+      head.appendChild(rm);
+
+      var week = el('div', 'week');
+      for (var i = 6; i >= 0; i--) {
+        (function (offset) {
+          var d = addDays(t, -offset);
+          var n = dayNum(d);
+          var b = el('button', 'day' + (offset === 0 ? ' today' : ''));
+          b.type = 'button';
+          b.setAttribute('aria-pressed', days[n] ? 'true' : 'false');
+          b.setAttribute('aria-label', h.name + ', ' + d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }));
+          b.disabled = !ready;
+          b.appendChild(el('span', '', d.toLocaleDateString(undefined, { weekday: 'short' })));
+          b.appendChild(el('span', 'dot'));
+          b.addEventListener('click', function () { toggle(h.id, n); });
+          week.appendChild(b);
+        })(i);
+      }
+
+      li.appendChild(head);
+      li.appendChild(week);
+      list.appendChild(li);
+    });
+  }
+
+  /* ---------- start ---------- */
+  $('addForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var input = $('newHabit');
+    if (addHabit(input.value)) { input.value = ''; hideNote(); input.focus(); }
+  });
+
+  function startLocal() {
+    mode = 'local';
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) loadData(JSON.parse(raw));
+    } catch (e) {}
+    loaded = true;
+    ready = true;
+    $('foot').textContent = 'Saved in this browser only.';
+    render();
+  }
+
+  function startCloud(db, uid) {
+    mode = 'cloud';
+    docRef = db.doc('data/users/' + uid + '/habits');
+    $('foot').textContent = 'Saved to your account. Only you can see these habits.';
+    slowTimer = setTimeout(function () {
+      setNote('Still trying to reach your saved habits. Adding and checking off start once they load.');
+    }, 10000);
+    docRef.onSnapshot(function (snap) {
+      if (!snap.metadata.fromCache) { clearTimeout(slowTimer); hideNote(); }
+      if (saving || dirty || snap.metadata.hasPendingWrites) return;
+      var data = snap.exists ? snap.data() : null;
+      if (data) loadData(data);
+      loaded = true;
+      if (!snap.metadata.fromCache) ready = true;
+      render();
+    }, function () {
+      clearTimeout(slowTimer);
+      setNote('Could not load your saved habits. Reload the page to try again.', true);
+    });
+  }
+
+  render();
+
+  var c = window.claude;
+  if (!c || typeof c.use !== 'function') { startLocal(); return; }
+  (async function () {
+    var db = null, uid = null;
+    try {
+      var user = await c.use('user');
+      uid = user ? await user.id() : null;
+      db = uid ? await c.use('db') : null;
+    } catch (e) { db = null; }
+    if (db && uid) {
+      try { startCloud(db, uid); } catch (e) { startLocal(); }
+    } else {
+      startLocal();
+    }
+  })();
+})();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+}
+</script>
+</body>
+</html>
